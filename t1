@@ -1,0 +1,168 @@
+{
+  "nbformat": 4,
+  "nbformat_minor": 5,
+  "metadata": {
+    "kernelspec": {
+      "name": "python3",
+      "display_name": "Python 3"
+    },
+    "language_info": {
+      "name": "python",
+      "version": ""
+    }
+  },
+  "cells": [
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "# Damped Harmonic Oscillator — simplified (matplotlib + SciPy)\n",
+        "\n",
+        "Minimal, easy-to-read notebook that uses SciPy for numerical integration and matplotlib for plotting. It provides:\n",
+        "- Analytic solution for under/critical/over-damped cases\n",
+        "- Numeric solution using scipy.integrate.solve_ivp\n",
+        "- Simple plotting (displacement and velocity) with matplotlib\n",
+        "\n",
+        "This notebook intentionally omits widgets and animations to keep the code short and focused."
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "%matplotlib inline\n",
+        "import math\n",
+        "import numpy as np\n",
+        "import matplotlib.pyplot as plt\n",
+        "from typing import Tuple\n",
+        "\n",
+        "from scipy.integrate import solve_ivp\n"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "def analytic_solution(m: float, k: float, c: float, x0: float, v0: float, t: np.ndarray) -> Tuple[np.ndarray, np.ndarray, str]:\n",
+        "    \"\"\"Return analytic x(t), v(t) and regime for m x'' + c x' + k x = 0.\"\"\"\n",
+        "    omega0 = math.sqrt(k / m)\n",
+        "    gamma = c / (2 * m)\n",
+        "    disc = gamma * gamma - omega0 * omega0\n",
+        "    if disc < 0:  # underdamped\n",
+        "        omega_d = math.sqrt(omega0 * omega0 - gamma * gamma)\n",
+        "        A = x0\n",
+        "        B = (v0 + gamma * x0) / omega_d\n",
+        "        exp_term = np.exp(-gamma * t)\n",
+        "        x = exp_term * (A * np.cos(omega_d * t) + B * np.sin(omega_d * t))\n",
+        "        v = exp_term * (\n",
+        "            -A * gamma * np.cos(omega_d * t)\n",
+        "            - A * omega_d * np.sin(omega_d * t)\n",
+        "            - B * gamma * np.sin(omega_d * t)\n",
+        "            + B * omega_d * np.cos(omega_d * t)\n",
+        "        )\n",
+        "        regime = 'underdamped'\n",
+        "    elif abs(disc) < 1e-14:  # critically damped\n",
+        "        A = x0\n",
+        "        B = v0 + gamma * x0\n",
+        "        exp_term = np.exp(-gamma * t)\n",
+        "        x = (A + B * t) * exp_term\n",
+        "        v = (B - gamma * (A + B * t)) * exp_term\n",
+        "        regime = 'critically damped'\n",
+        "    else:  # overdamped\n",
+        "        sqrt_disc = math.sqrt(disc)\n",
+        "        r1 = -gamma + sqrt_disc\n",
+        "        r2 = -gamma - sqrt_disc\n",
+        "        D = (v0 - r1 * x0) / (r2 - r1)\n",
+        "        C = x0 - D\n",
+        "        x = C * np.exp(r1 * t) + D * np.exp(r2 * t)\n",
+        "        v = C * r1 * np.exp(r1 * t) + D * r2 * np.exp(r2 * t)\n",
+        "        regime = 'overdamped'\n",
+        "    return x, v, regime\n",
+        "\n",
+        "def rhs(t: float, y: np.ndarray, m: float, c: float, k: float):\n",
+        "    x, v = y\n",
+        "    return [v, -(c / m) * v - (k / m) * x]\n",
+        "\n",
+        "def numerical_solution(m: float, k: float, c: float, x0: float, v0: float, t: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:\n",
+        "    y0 = [x0, v0]\n",
+        "    sol = solve_ivp(lambda tt, yy: rhs(tt, yy, m, c, k), (t[0], t[-1]), y0, t_eval=t, method='RK45')\n",
+        "    if not sol.success:\n",
+        "        raise RuntimeError('solve_ivp failed: ' + str(sol.message))\n",
+        "    return sol.y[0], sol.y[1]\n"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "def plot_solution(t: np.ndarray, x_num: np.ndarray, v_num: np.ndarray, x_ana: np.ndarray = None, v_ana: np.ndarray = None, title: str = ''):\n",
+        "    fig, axs = plt.subplots(2, 1, figsize=(8, 5), sharex=True)\n",
+        "    axs[0].plot(t, x_num, label='numeric', lw=1.5)\n",
+        "    if x_ana is not None:\n",
+        "        axs[0].plot(t, x_ana, '--', label='analytic', alpha=0.8)\n",
+        "    axs[0].set_ylabel('Displacement')\n",
+        "    axs[0].legend()\n",
+        "    axs[0].grid(True)\n",
+        "\n",
+        "    axs[1].plot(t, v_num, label='numeric', color='tab:orange', lw=1.5)\n",
+        "    if v_ana is not None:\n",
+        "        axs[1].plot(t, v_ana, '--', label='analytic', color='tab:green', alpha=0.8)\n",
+        "    axs[1].set_xlabel('Time')\n",
+        "    axs[1].set_ylabel('Velocity')\n",
+        "    axs[1].legend()\n",
+        "    axs[1].grid(True)\n",
+        "\n",
+        "    if title:\n",
+        "        fig.suptitle(title)\n",
+        "    fig.tight_layout(rect=[0, 0, 1, 0.96])\n",
+        "    plt.show()\n",
+        "\n",
+        "def demo(m=1.0, k=4.0, c=0.5, x0=1.0, v0=0.0, tmax=10.0, dt=0.01, show_analytic=True):\n",
+        "    t = np.arange(0.0, tmax + dt, dt)\n",
+        "    x_num, v_num = numerical_solution(m, k, c, x0, v0, t)\n",
+        "    if show_analytic:\n",
+        "        x_ana, v_ana, regime = analytic_solution(m, k, c, x0, v0, t)\n",
+        "    else:\n",
+        "        x_ana = v_ana = None\n",
+        "        regime = 'numeric'\n",
+        "    title = f'Damped harmonic oscillator ({regime}) — m={m}, k={k}, c={c}, x0={x0}, v0={v0}'\n",
+        "    plot_solution(t, x_num, v_num, x_ana, v_ana, title=title)\n",
+        "    return t, x_num, v_num\n"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {},
+      "outputs": [],
+      "source": [
+        "# Example runs\n",
+        "t, x_num, v_num = demo()  # default\n",
+        "\n",
+        "# Underdamped example\n",
+        "t, x_num, v_num = demo(m=1.0, k=4.0, c=0.3, x0=1.0, v0=0.0, tmax=10.0)\n",
+        "\n",
+        "# Overdamped example\n",
+        "t, x_num, v_num = demo(m=1.0, k=4.0, c=6.0, x0=1.0, v0=0.0, tmax=10.0)\n"
+      ]
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "That's it — a short, clear notebook using matplotlib for plotting and SciPy for integration.\n",
+        "\n",
+        "If you want, I can now:\n",
+        "- Add an optional minimal animation cell (HTML5) using matplotlib.animation, or\n",
+        "- Add a small ipywidgets control panel for parameter exploration.\n",
+        "Tell me which one you'd like next."
+      ]
+    }
+  ]
+}
